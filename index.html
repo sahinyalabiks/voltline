@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- build:start --><script data-build-version="3">
+<!-- build:start --><script data-build-version="4">
 /* Self-update. Stamped into index.html by stamp.py: do not edit the copy in the game.
    Checks version.json on launch, on every return to the app and once a minute. When a newer build is
    out it downloads it past every cache, then switches as soon as the game is not busy. */
 (function(){
-  var B=window.BUILD={v:3,built:'26 Dec 20:58',pending:0,ready:false,go:go},last=0,loading=false;
+  var B=window.BUILD={v:4,built:'26 Dec 21:00',pending:0,ready:false,go:go},last=0,loading=false;
   var base=location.pathname.replace(/[^\/]*$/,'');
   function label(){document.querySelectorAll('[data-build]').forEach(function(e){e.textContent=B.ready?'Updating to v'+B.pending:'v'+B.v+' · '+B.built})}
   function busy(){try{return !!(window.BUILD_BUSY&&window.BUILD_BUSY())}catch(e){return false}}
