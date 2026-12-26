@@ -1,6 +1,39 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- build:start --><script data-build-version="3">
+/* Self-update. Stamped into index.html by stamp.py: do not edit the copy in the game.
+   Checks version.json on launch, on every return to the app and once a minute. When a newer build is
+   out it downloads it past every cache, then switches as soon as the game is not busy. */
+(function(){
+  var B=window.BUILD={v:3,built:'26 Dec 20:58',pending:0,ready:false,go:go},last=0,loading=false;
+  var base=location.pathname.replace(/[^\/]*$/,'');
+  function label(){document.querySelectorAll('[data-build]').forEach(function(e){e.textContent=B.ready?'Updating to v'+B.pending:'v'+B.v+' · '+B.built})}
+  function busy(){try{return !!(window.BUILD_BUSY&&window.BUILD_BUSY())}catch(e){return false}}
+  function go(){if(!B.ready)return false;B.ready=false;var q=new URLSearchParams(location.search);q.set('v',B.pending);location.replace(location.pathname+'?'+q+location.hash);return true}
+  function check(){
+    if(document.hidden||B.ready||loading||Date.now()-last<3000)return;last=Date.now();
+    fetch(base+'version.json?t='+last,{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){if(d.v>B.v){B.pending=d.v;load()}}).catch(function(){});
+  }
+  function load(){
+    if(loading)return;loading=true;
+    // refresh the page and every local file it used, so nothing old is left in the browser cache
+    var urls={};urls[base+'index.html']=urls[base]=urls[location.pathname]=1;
+    performance.getEntriesByType('resource').forEach(function(e){if(e.name.indexOf(location.origin+base)===0&&e.name.indexOf('version.json')<0)urls[e.name]=1});
+    // the switch happens only once the new page has really arrived, so this can never loop
+    fetch(location.pathname+'?v='+B.pending+'&t='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){
+      if(t.indexOf('data-build-version="'+B.pending+'"')<0)throw 0;
+      return Promise.all(Object.keys(urls).map(function(u){return fetch(u,{cache:'reload'}).catch(function(){})}));
+    }).then(function(){loading=false;B.ready=true;label();tick()}).catch(function(){loading=false});
+  }
+  function tick(){if(B.ready&&!document.hidden&&!busy())go()}
+  document.addEventListener('DOMContentLoaded',label);
+  if(location.protocol==='file:')return;
+  check();setInterval(tick,500);setInterval(check,60000);
+  ['focus','pageshow','online'].forEach(function(n){addEventListener(n,check)});
+  document.addEventListener('visibilitychange',check);
+})();
+</script><!-- build:end -->
 <meta charset="utf-8">
 <title>Voltline</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -50,6 +83,7 @@ h1{font-size:clamp(44px,15vh,96px);font-weight:700;letter-spacing:-.02em;line-he
 .modes{display:inline-flex;gap:4px;padding:4px;border-radius:99px;background:#05070fb0;border:1px solid #ffffff30}
 .modes button{border:0;background:none;color:#eaf4ff;font:600 15px/1 inherit;font-family:inherit;padding:13px 18px;border-radius:99px;opacity:.7;cursor:pointer}
 .modes button.on{background:#eaf4ff;color:#0a0f20;opacity:1}
+.ver{position:absolute;left:var(--l);bottom:calc(12px + env(safe-area-inset-bottom));font-size:13px;opacity:.65;font-variant-numeric:tabular-nums}
 .md{font-size:14px;margin:9px 0 14px;min-height:20px;opacity:.85;text-shadow:0 0 8px #05070f}
 #end .row{margin:8px 0 12px}
 #end{background:radial-gradient(circle,#05070fd8,#05070f90)}
@@ -75,10 +109,12 @@ h1{font-size:clamp(44px,15vh,96px);font-weight:700;letter-spacing:-.02em;line-he
   <div id="toast"></div>
 </div>
 <div class="ov" id="start">
+  <span class="ver" data-build></span>
   <div><h1>Voltline</h1><div class="sub">Two thumbs, two orbs. Catch everything in between.</div></div>
   <div><div class="modes"></div><div class="md"></div><button class="go">Play</button><div class="keys">Keyboard: WASD is the left stick, arrow keys the right</div></div>
 </div>
 <div class="ov off" id="end">
+  <span class="ver" data-build></span>
   <h2 id="et">Time's up</h2><div id="es">0</div><div id="eb"></div>
   <div class="row"><div><b id="ec">0</b><span>Best catch</span></div><div><b id="ek">0</b><span>Zapped</span></div><div><b id="ep">0%</b><span>Of all enemies</span></div></div>
   <div class="modes"></div><div class="md"></div>
@@ -607,7 +643,7 @@ function hud(dt){
     s.el.style.transform=`translate(${x}px,${y}px)`;s.k.style.transform=`translate(${s.x*RAD}px,${-s.y*RAD}px)`});
 }
 function begin(){
-  if(state==='play'||(state==='over'&&endT<1.9))return;audioOn();
+  if(state==='play'||(state==='over'&&endT<1.9))return;if(window.BUILD?.go())return;audioOn();
   state='play';time=0;score=shown=kills=spawned=0;energy=T.energyStart;lives=T.lives;snapped=false;gap=0;bow=bowV=0;catchN=catchT=bestCatch=0;stopT=slowT=0;clapCD=.5;phase={n:0};nextSpawn=.5;
   enemies=[];pend=[];motes=[];hurt=0;Object.assign(A,{x:-4.5,y:-1,vx:0,vy:0,inv:1,trail:[]});Object.assign(B,{x:4.5,y:-1,vx:0,vy:0,inv:1,trail:[]});press=0;ctr.x=0;ctr.y=-1;aimA=0;aimL=9;
   drawLives();$('#start').classList.add('off');$('#end').classList.add('off');$('#hud').classList.remove('off');toastT=0;$('#toast').style.opacity=0;
@@ -644,6 +680,7 @@ function frame(t){
   if(raw<.2){slowMs+=raw;if(++slowN>=75){if(slowMs/slowN>.0215&&PR>.85){PR=Math.max(.85,PR*.8);resize()}slowMs=slowN=0}}   // keep it smooth on slower phones
 }
 A.x=-3;B.x=3;setMode(mode);drawLives();requestAnimationFrame(frame);
+window.BUILD_BUSY=()=>state==='play'||(state==='over'&&endT<6);   // never update mid-run
 window.__vl={T,sim,setMode,ctr,orb,begin,tick,set manual(v){manual=v;last=0},get s(){return{state,time,score,kills,spawned,energy,lives,power,dist,snapped,catchN,bestCatch,n:enemies.length,PR}},get enemies(){return enemies},get sticks(){return sticks},launch,F,set energy(v){energy=v},set time(v){time=v}};
 </script>
 </body>
