@@ -41,15 +41,20 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display
 .stick u{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:var(--k);opacity:.75;box-shadow:0 0 18px var(--k)}
 .ov{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer;transition:opacity .35s;padding:16px;touch-action:none}
 .ov.off{opacity:0;pointer-events:none}
-#start{justify-content:space-between;padding:max(30px,9vh) 20px max(26px,8vh)}
+#start{justify-content:space-between;padding:max(22px,7vh) 20px max(18px,5vh)}
 h1{font-size:clamp(44px,15vh,96px);font-weight:700;letter-spacing:-.02em;line-height:1;background:linear-gradient(90deg,#4cc6ff,#e2d0ff 50%,#ff9a45);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 22px #6a8cff80)}
 .sub{font-size:16px;margin-top:10px;opacity:.85}
 .go{font-size:19px;font-weight:600;padding:13px 34px;border-radius:99px;border:1.5px solid #ffffffb0;background:#05070fa0;color:inherit;box-shadow:0 0 24px #7fb8ff50;font-family:inherit}
 .keys{font-size:13px;opacity:.6;margin-top:12px}
 @media(pointer:coarse){.keys{display:none}}
+.modes{display:inline-flex;gap:4px;padding:4px;border-radius:99px;background:#05070fb0;border:1px solid #ffffff30}
+.modes button{border:0;background:none;color:#eaf4ff;font:600 15px/1 inherit;font-family:inherit;padding:13px 18px;border-radius:99px;opacity:.7;cursor:pointer}
+.modes button.on{background:#eaf4ff;color:#0a0f20;opacity:1}
+.md{font-size:14px;margin:9px 0 14px;min-height:20px;opacity:.85;text-shadow:0 0 8px #05070f}
+#end .row{margin:8px 0 12px}
 #end{background:radial-gradient(circle,#05070fd8,#05070f90)}
 #end h2{font-size:18px;font-weight:600;opacity:.8}
-#es{font-size:clamp(56px,20vh,110px);font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;text-shadow:0 0 30px #7fb8ff90}
+#es{font-size:clamp(44px,15vh,100px);font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;text-shadow:0 0 30px #7fb8ff90}
 #eb{font-size:14px;opacity:.75;min-height:20px}
 .row{display:flex;gap:38px;margin:18px 0 22px}
 .row b{display:block;font-size:28px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -71,11 +76,12 @@ h1{font-size:clamp(44px,15vh,96px);font-weight:700;letter-spacing:-.02em;line-he
 </div>
 <div class="ov" id="start">
   <div><h1>Voltline</h1><div class="sub">Two thumbs, two orbs. Catch everything in between.</div></div>
-  <div><button class="go">Play</button><div class="keys">Keyboard: WASD moves one orb, arrow keys the other</div></div>
+  <div><div class="modes"></div><div class="md"></div><button class="go">Play</button><div class="keys">Keyboard: WASD is the left stick, arrow keys the right</div></div>
 </div>
 <div class="ov off" id="end">
   <h2 id="et">Time's up</h2><div id="es">0</div><div id="eb"></div>
   <div class="row"><div><b id="ec">0</b><span>Best catch</span></div><div><b id="ek">0</b><span>Zapped</span></div><div><b id="ep">0%</b><span>Of all enemies</span></div></div>
+  <div class="modes"></div><div class="md"></div>
   <button class="go">Play again</button>
 </div>
 <button id="mute" aria-label="Toggle sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="n" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
@@ -319,16 +325,49 @@ const [A,B]=orb;
 let state='menu',time=0,clock=0,score=0,shown=0,kills=0,spawned=0,energy=.5,lives=5,power=0,dist=8,snapped=false,snapT=0,gap=0,bow=0,bowV=0,flash=0,strain=0;
 let catchN=0,catchT=0,bestCatch=0,catchX=0,catchY=0,catchPop=0,lastK=null,shake=0,ab=0,hurt=0,wfl=0,stopT=0,slowT=0,clapCD=0,nextSpawn=0,phase={},endT=0;
 let enemies=[],pend=[],parts=[],bolts=[],rings=[],motes=[],shards=[],best={score:0,c:0},seen={};
-try{best=JSON.parse(localStorage.vlBest)||best}catch{}
+
+
+/* ───────── Control modes ───────── */
+const MODES={
+  river:{n:'River',d:'A fixed line splits the screen. Each orb stays on its own side.'},
+  moving:{n:'Moving river',d:'Go anywhere, but the left orb always stays left of the right orb.'},
+  aim:{n:'Move + aim',d:'Left thumb moves both orbs. Right thumb points and stretches the arc; let go to clap.'},
+};
+const GAP=.8;                                       // half the width of the river
+let mode='river',press=0,aimA=0,aimL=6,aimIn=false;const ctr={x:0,y:0};
+try{if(MODES[localStorage.vlMode])mode=localStorage.vlMode}catch{}
+function setMode(m){mode=m;try{localStorage.vlMode=m}catch{}
+  document.querySelectorAll('.modes button').forEach(b=>{b.classList.toggle('on',b.dataset.m===m);b.setAttribute('aria-pressed',b.dataset.m===m)});
+  document.querySelectorAll('.md').forEach(d=>d.textContent=MODES[m].d);loadBest()}
+function loadBest(){best={score:0,c:0};try{best=JSON.parse(localStorage['vlBest_'+mode])||best}catch{}}
+document.querySelectorAll('.modes').forEach(w=>{for(const m in MODES){const b=document.createElement('button');b.dataset.m=m;b.textContent=MODES[m].n;w.append(b)}
+  w.addEventListener('click',e=>{e.stopPropagation();if(e.target.dataset.m){setMode(e.target.dataset.m);e.target.blur()}})});
+/* keeps left left and right right */
+function separate(){
+  if(mode==='river'){
+    if(A.x>-GAP){if(A.vx>3)press=1;A.x=-GAP;A.vx=Math.min(0,A.vx)}
+    if(B.x<GAP){if(B.vx<-3)press=1;B.x=GAP;B.vx=Math.max(0,B.vx)}
+  }else if(mode==='moving'){
+    const o=GAP*2-(B.x-A.x);
+    if(o>0){A.x-=o/2;B.x+=o/2;const v=(A.vx+B.vx)/2;if(A.vx-B.vx>3)press=1;if(A.vx>B.vx)A.vx=B.vx=v;   // one orb can shove the other along
+      if(A.x<-HW+.9){A.x=-HW+.9;B.x=Math.max(B.x,A.x+GAP*2)}if(B.x>HW-.9){B.x=HW-.9;A.x=Math.min(A.x,B.x-GAP*2)}}
+  }
+}
+/* move + aim: turns the two sticks into orb velocities */
+function aimInput(raw,dt){
+  const[m,q]=raw,mag=Math.hypot(q[0],q[1]);
+  ctr.x=cl(ctr.x+m[0]*T.orbSpeed*dt,-HW+1.5,HW-1.5);ctr.y=cl(ctr.y+m[1]*T.orbSpeed*dt,-HH+1.2,HH-1.2);
+  if(mag>.12){const w=Math.atan2(q[1],q[0]),df=((w-aimA+Math.PI*3)%TAU+TAU)%TAU-Math.PI;aimA+=cl(df,-13*dt,13*dt);aimL=mix(3.2,17,Math.min(1,mag)**1.4);aimIn=dist>5}
+  else{if(dist<2.3)aimIn=false;aimL=aimIn?-6:2}                     // let go: orbs slam together at full speed
+  return orb.map((o,i)=>{const g=i?1:-1;let x=(ctr.x+Math.cos(aimA)*aimL/2*g-o.x)*12+m[0]*T.orbSpeed,y=(ctr.y+Math.sin(aimA)*aimL/2*g-o.y)*12+m[1]*T.orbSpeed;const v=Math.hypot(x,y),k=v>40?40/v:1;return[x*k/T.orbSpeed,y*k/T.orbSpeed*SINP]});
+}
 
 /* ───────── Input ───────── */
 const sticks=[0,1].map(i=>({el:$('#s'+i),k:$('#s'+i+' u'),id:null,bx:0,by:0,x:0,y:0,orb:i}));
-const keys={};let keyIdle=1;const RAD=54;
-function regrab(){if(Math.abs(A.x-B.x)<.6)return;const l=A.x<B.x?0:1;sticks[0].orb=l;sticks[1].orb=1-l}
+const keys={};const RAD=54;
 canvas.addEventListener('pointerdown',e=>{
   audioOn();if(state!=='play')return;e.preventDefault();
   const i=e.clientX<innerWidth/2?0:1,s=sticks[i];if(s.id!==null)return;
-  if(sticks[1-i].id===null)regrab();
   s.id=e.pointerId;s.bx=e.clientX;s.by=e.clientY;s.x=s.y=0;try{canvas.setPointerCapture(e.pointerId)}catch{}
 });
 canvas.addEventListener('pointermove',e=>{for(const s of sticks)if(s.id===e.pointerId){
@@ -345,12 +384,13 @@ addEventListener('blur',()=>{for(const k in keys)keys[k]=0;for(const s of sticks
 let usedKeys=false;
 function control(dt){
   const kv=[[keys.KeyD,keys.KeyA,keys.KeyW,keys.KeyS],[keys.ArrowRight,keys.ArrowLeft,keys.ArrowUp,keys.ArrowDown]].map(k=>{let x=(k[0]||0)-(k[1]||0),y=(k[2]||0)-(k[3]||0);const m=Math.hypot(x,y)||1;return[x/m,y/m]});
-  const any=kv.some(v=>v[0]||v[1]);if(any){usedKeys=true;if(keyIdle>.35)regrab();keyIdle=0}else keyIdle+=dt;
+  const any=kv.some(v=>v[0]||v[1]);if(any){usedKeys=true;}
   if(sticks.some(s=>s.id!==null))usedKeys=false;
+  if(mode==='aim')return aimInput(sticks.map((s,i)=>s.id!==null?[s.x,s.y]:usedKeys?kv[i]:[0,0]),dt);
   const out=[null,null];sticks.forEach((s,i)=>{if(s.id!==null)out[s.orb]=[s.x,s.y];else if(usedKeys)out[s.orb]=kv[i]});return out;
 }
 function bot(){ // attract mode: breathe between close/strong and far/weak
-  const t=clock,d=9.5-6*Math.cos(t*.75),a=t*.55+Math.sin(t*.4)*.5,cx=Math.sin(t*.31)*5,cy=Math.sin(t*.43)*1.2,o=[];
+  const t=clock,d=9.5-6*Math.cos(t*.75),a=mode==='aim'?t*.9:Math.sin(t*.7)*1.15,cx=mode==='river'?0:Math.sin(t*.31)*5,cy=Math.sin(t*.43)*1.2,o=[];
   [-1,1].forEach((s,i)=>{const X=cx+Math.cos(a)*d/2*s,Y=cl(cy+Math.sin(a)*d/2*s,-HH+1,HH-1);o[i]=[cl((X-orb[i].x)*.25,-1,1),cl((Y-orb[i].y)*.25,-1,1)]});return o;
 }
 
@@ -359,7 +399,7 @@ const KIND={d:{t:3,r:.62,hp:.42,c:PINK},t:{t:4,r:1.35,hp:3,c:RED},h:{t:5,r:.72,h
 function launch(kind,offs,speed,ang,target){
   if(ang===undefined){ // enter mostly through the sides so paths are long and readable
     ang=R()<.62?(R()<.5?0:Math.PI)+R(-.38,.38):(R()<.5?1:-1)*Math.PI/2+R(-.5,.5)}
-  target=target||[R(-.38,.38)*HW,R(-.32,.32)*HH];
+  target=target||[R(-1,1)*(mode==='river'?.13:.38)*HW,R(-.32,.32)*HH];
   const c=Math.cos(ang),s=Math.sin(ang);let back=6;
   const pos=()=>offs.map(o=>[target[0]-c*back+o[0]*c-o[1]*s,target[1]-s*back+o[0]*s+o[1]*c]);
   let p=pos();while(p.some(q=>Math.abs(q[0])<HW+1.3&&Math.abs(q[1])<HH+1.3)&&back<90){back+=.5;p=pos()}
@@ -374,7 +414,7 @@ const F={
   vee(){return Array.from({length:7},(_,i)=>[-Math.abs(i-3)*1.35,(i-3)*1.4])},
   cluster(n=Math.floor(R(8,13)),k=.95){return Array.from({length:n},(_,i)=>{const r=Math.sqrt(i+.3)*k,a=i*2.4;return[Math.cos(a)*r,Math.sin(a)*r]})},
 };
-function cross(){const t=[R(-.25,.25)*HW,R(-.15,.15)*HH],a=R()<.5?R(-.2,.2):Math.PI+R(-.2,.2);const sp=5.6;
+function cross(){const t=[R(-1,1)*(mode==='river'?.08:.25)*HW,R(-.15,.15)*HH],a=R()<.5?R(-.2,.2):Math.PI+R(-.2,.2);const sp=5.6;
   // both streams reach the same point at the same time
   const bk=launch('d',F.line(),sp,a,t),i=pend.length,b2=launch('d',F.line(),sp,a+(R()<.5?1:-1)*R(1.2,1.6),t);pend[i].t+=Math.max(0,(bk-b2)/sp)}
 function spawner(){
@@ -456,8 +496,9 @@ function sim(dt){
     if(Math.abs(o.x)>HW-.9){o.x=cl(o.x,-HW+.9,HW-.9);o.vx=0}if(Math.abs(o.y)>HH-.9){o.y=cl(o.y,-HH+.9,HH-.9);o.vy=0}
     o.inv=Math.max(0,o.inv-dt);o.pulse*=Math.exp(-7*dt);
   });
+  const close0=-((B.vx-A.vx)*ux+(B.vy-A.vy)*uy);separate();press*=Math.exp(-6*dt);
   dx=B.x-A.x;dy=B.y-A.y;dist=Math.hypot(dx,dy)||.01;ux=dx/dist;uy=dy/dist;
-  const close=-((B.vx-A.vx)*ux+(B.vy-A.vy)*uy),mx=(A.x+B.x)/2,my=(A.y+B.y)/2;
+  const close=Math.max(close0,-((B.vx-A.vx)*ux+(B.vy-A.vy)*uy)),mx=(A.x+B.x)/2,my=(A.y+B.y)/2;
   clapCD-=dt;
   if(!snapped&&dist<2.3&&close>15&&clapCD<=0&&state!=='over'){clapCD=.7;blast(mx,my,mix(3.6,6.2,energy),1.7,[.45,.25,1])}
   if(dist<T.minDist){const p=(T.minDist-dist)/2;A.x-=ux*p;A.y-=uy*p;B.x+=ux*p;B.y+=uy*p;const v=Math.max(0,close)/2;A.vx-=ux*v;A.vy-=uy*v;B.vx+=ux*v;B.vy+=uy*v;dist=T.minDist}
@@ -518,6 +559,10 @@ function sim(dt){
 function jag(x1,y1,x2,y2,w,c,k){const dx=x2-x1,dy=y2-y1,d=Math.hypot(dx,dy)||.01,n=Math.max(3,Math.min(11,Math.ceil(d*1.3)));let px=x1,py=y1;
   for(let i=1;i<=n;i++){const t=i/n,j=i===n?0:R(-.5,.5)*Math.min(1.1,d*.24),x=x1+dx*t-dy/d*j,y=y1+dy*t+dx/d*j;hi.line(px,py,x,y,w,c,k);px=x;py=y}}
 function draw(){
+  if(mode==='river'){const n=16,k=.34+press*1.3;for(let i=0;i<n;i++){const y0=-HH-1+(HH*2+2)*i/n,y1=-HH-1+(HH*2+2)*(i+1)/n,f=y=>Math.sin(y*.9+clock*2.1)*.16+Math.sin(y*2.3-clock*3.3)*.08,g=y=>-f(y+2.7);
+      lo.s(0,f((y0+y1)/2),(y0+y1)/2,Math.atan2(y1-y0,f(y1)-f(y0)),(y1-y0)*.62,.1,[.3,.42,1],k,0,0);lo.s(0,g((y0+y1)/2),(y0+y1)/2,Math.atan2(y1-y0,g(y1)-g(y0)),(y1-y0)*.62,.07,[.6,.4,1],k*.8,0,0)}
+    lo.s(2,0,0,0,1.5,HH*1.3,[.12,.16,.6],.35+press*.5,0,0)}
+  else if(mode==='moving'&&press>.05){const x=(A.x+B.x)/2,y=(A.y+B.y)/2,h=Math.abs(A.y-B.y)/2+1.6;lo.s(0,x,y,Math.PI/2,h,.14,[.4,.42,1],press*1.6)}
   for(const p of pend){const a=1-p.t/.75,k=Math.sin(Math.min(1,a*1.15)*Math.PI)*.9,vert=Math.abs(Math.abs(p.x)-HW)<.4,w=Math.min(p.wide,6);
     lo.s(2,p.x,p.y,0,vert?1.8:w*1.7,vert?w*1.7:1.8,p.c,k*.9);
     for(let i=0;i<3;i++){const q=1.3+i*.75,b=k*(.35+.65*Math.max(0,Math.sin(a*14-i*1.1)));const x=p.x+Math.cos(p.ang)*q,y=p.y+Math.sin(p.ang)*q;
@@ -558,23 +603,22 @@ function hud(dt){
     const x=cl((catchX/HW*.5+.5)*innerWidth,90,innerWidth-90),y=cl((.5-catchY/HH*.5)*innerHeight-72,86,innerHeight-90),z=Math.min(1.9,.72+catchN*.028)*(1+catchPop*.28);
     el.c.style.transform=`translate(${x}px,${y}px) translate(-50%,-50%) scale(${z})`}
   if(toastT>0){toastT-=dt;if(toastT<=0)$('#toast').style.opacity=0}
-  const free=sticks.every(s=>s.id===null);if(free&&!usedKeys&&state==='play')regrab();
-  sticks.forEach((s,i)=>{const a=s.id!==null,x=a?s.bx:(i?innerWidth-110:110),y=a?s.by:innerHeight-88;s.el.className='stick'+(a?' on':'');s.el.style.setProperty('--k',orb[s.orb].css);s.el.style.display=usedKeys?'none':'';
+  sticks.forEach((s,i)=>{const a=s.id!==null,x=a?s.bx:(i?innerWidth-110:110),y=a?s.by:innerHeight-88;s.el.className='stick'+(a?' on':'');s.el.style.setProperty('--k',mode==='aim'&&!i?'#c9b8ff':orb[i].css);s.el.style.display=usedKeys?'none':'';
     s.el.style.transform=`translate(${x}px,${y}px)`;s.k.style.transform=`translate(${s.x*RAD}px,${-s.y*RAD}px)`});
 }
 function begin(){
   if(state==='play'||(state==='over'&&endT<1.9))return;audioOn();
   state='play';time=0;score=shown=kills=spawned=0;energy=T.energyStart;lives=T.lives;snapped=false;gap=0;bow=bowV=0;catchN=catchT=bestCatch=0;stopT=slowT=0;clapCD=.5;phase={n:0};nextSpawn=.5;
-  enemies=[];pend=[];motes=[];hurt=0;Object.assign(A,{x:-4.5,y:-1,vx:0,vy:0,inv:1,trail:[]});Object.assign(B,{x:4.5,y:-1,vx:0,vy:0,inv:1,trail:[]});sticks[0].orb=0;sticks[1].orb=1;
+  enemies=[];pend=[];motes=[];hurt=0;Object.assign(A,{x:-4.5,y:-1,vx:0,vy:0,inv:1,trail:[]});Object.assign(B,{x:4.5,y:-1,vx:0,vy:0,inv:1,trail:[]});press=0;ctr.x=0;ctr.y=-1;aimA=0;aimL=9;
   drawLives();$('#start').classList.add('off');$('#end').classList.add('off');$('#hud').classList.remove('off');toastT=0;$('#toast').style.opacity=0;
-  wave(0,-1,1.2);ring(0,-1,.5,9,.6,WHITE,.06,1.4);tip('a','Catch them between the orbs',3.6);setTimeout(()=>tip('b','Close together is strong, far apart is weak',4),6500);
+  wave(0,-1,1.2);ring(0,-1,.5,9,.6,WHITE,.06,1.4);tip('a_'+mode,mode==='aim'?'Left thumb moves, right thumb aims the arc':'Catch them between the orbs',3.6);setTimeout(()=>tip('b','Close together is strong, far apart is weak',4),6500);
 }
 function finish(won){
   if(state!=='play')return;state='over';endT=0;slowT=.9;
   for(const e of enemies){spark(e.x,e.y,5,14,e.c,.6);ring(e.x,e.y,.3,2,.4,e.c,.14,1.2)}enemies=[];pend=[];
   wave(0,0,2);if(!won)orb.forEach(o=>{spark(o.x,o.y,60,28,o.c,1);ring(o.x,o.y,.5,8,.6,o.c,.1,2.4)});snapped=!won;if(!won)gap=.1;sfx.boom();
   const nb=score>best.score;$('#eb').textContent=nb?'New best score':'Best '+best.score.toLocaleString('en');
-  best={score:Math.max(score,best.score),c:Math.max(bestCatch,best.c)};try{localStorage.vlBest=JSON.stringify(best)}catch{}
+  best={score:Math.max(score,best.score),c:Math.max(bestCatch,best.c)};try{localStorage['vlBest_'+mode]=JSON.stringify(best)}catch{}
   $('#et').textContent=won?"Time's up":'Orbs destroyed';$('#es').textContent=score.toLocaleString('en');$('#ec').textContent='×'+bestCatch;$('#ek').textContent=kills;$('#ep').textContent=Math.round(kills/Math.max(1,spawned)*100)+'%';
 }
 for(const id of['#start','#end'])$(id).addEventListener('click',begin);
@@ -599,8 +643,8 @@ function frame(t){
   const raw=last?(t-last)/1000:1/60;last=t;tick(Math.min(raw,.05));
   if(raw<.2){slowMs+=raw;if(++slowN>=75){if(slowMs/slowN>.0215&&PR>.85){PR=Math.max(.85,PR*.8);resize()}slowMs=slowN=0}}   // keep it smooth on slower phones
 }
-A.x=-3;B.x=3;drawLives();requestAnimationFrame(frame);
-window.__vl={T,sim,orb,begin,tick,set manual(v){manual=v;last=0},get s(){return{state,time,score,kills,spawned,energy,lives,power,dist,snapped,catchN,bestCatch,n:enemies.length,PR}},get enemies(){return enemies},get sticks(){return sticks},launch,F,set energy(v){energy=v},set time(v){time=v}};
+A.x=-3;B.x=3;setMode(mode);drawLives();requestAnimationFrame(frame);
+window.__vl={T,sim,setMode,ctr,orb,begin,tick,set manual(v){manual=v;last=0},get s(){return{state,time,score,kills,spawned,energy,lives,power,dist,snapped,catchN,bestCatch,n:enemies.length,PR}},get enemies(){return enemies},get sticks(){return sticks},launch,F,set energy(v){energy=v},set time(v){time=v}};
 </script>
 </body>
 </html>
